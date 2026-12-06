@@ -39,7 +39,8 @@ def wait_quiet():
 
 
 def reset_orders():
-    subprocess.run(["docker", "compose", "up", "-d", "--force-recreate", "--no-deps", "orders"], capture_output=True)
+    subprocess.run(["docker", "rm", "-f", "trivoora-orders-1"], capture_output=True)  # same name-conflict workaround as the injector
+    subprocess.run(["docker", "compose", "up", "-d", "--no-deps", "orders"], capture_output=True)
     time.sleep(10)
 
 
