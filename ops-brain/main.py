@@ -4,6 +4,7 @@ from common import SERVICES, db, init_db, sample
 from detect import Ewma
 from remediate import resume_interrupted, router
 
+AI_TRIES = 3
 INTERVAL, WINDOW, SETTLE = 5, 60, 10  # sample period; alert join window; s of alerts before the AI is called
 app = FastAPI()
 app.include_router(router)
@@ -36,11 +37,17 @@ def dispatch_agent():
 
 def run_agent(iid):
     from common import audit
-    try:
-        from agent import investigate
-        investigate(iid)
-    except Exception as e:  # missing API key etc. -> operator can still POST /incidents/{id}/plan
-        audit(iid, "system", "agent_error", repr(e))
+    for attempt in range(1, AI_TRIES + 1):
+        try:
+            from agent import investigate
+            return investigate(iid)
+        except Exception as e:  # rate limit, timeout, bad key... after the last try the operator can still POST /incidents/{id}/plan
+            audit(iid, "system", "agent_error", f"try {attempt}/{AI_TRIES}: {e!r}")
+            with db() as c:
+                planned = c.execute("select 1 from diagnoses where incident_id=%s", (iid,)).fetchone()
+            if planned or attempt == AI_TRIES:  # a plan already exists: retrying would duplicate its actions
+                return
+            time.sleep(10 * attempt)
 
 
 def loop():

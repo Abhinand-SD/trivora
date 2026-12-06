@@ -30,6 +30,7 @@ def _network(c):
 
 def recreate(c, service, tag):
     """Replace the container with the same config on another image tag (compose service label and network alias kept)."""
+    dk.images.get(f"trivoora-app:{tag}")  # raises before anything is stopped if the target image is missing
     a, net = c.attrs, dk.networks.get(_network(c))
     ports = {p: int(b[0]["HostPort"]) for p, b in (a["HostConfig"]["PortBindings"] or {}).items()}
     name = c.name
@@ -100,6 +101,26 @@ def advance(iid):
         audit(iid, "system", "approval_required", f"#{aid} {action} {service} (risk {risk})")
 
 
+def guarded(fn):
+    """Run in a background thread without dying silently: a crash marks the action failed and the incident unresolved."""
+    def wrapper(aid):
+        try:
+            fn(aid)
+        except Exception as e:
+            try:
+                with db() as c:
+                    iid, action, service = c.execute("select incident_id,action,service from actions where id=%s", (aid,)).fetchone()
+                    c.execute("update actions set status='failed', result=%s where id=%s", (f"crashed: {e!r}", aid))
+                    c.execute("update incidents set outcome='unresolved' where id=%s and outcome is null", (iid,))
+                audit(iid, "system", "failed", f"#{aid} crashed: {e!r}")
+                if action == "isolate_service":
+                    undo(action, service)  # never leave a service cut off after a crash
+            except Exception as e2:
+                print("could not record crash:", repr(e2), flush=True)
+    return wrapper
+
+
+@guarded
 def run_action(aid):
     with db() as c:
         iid, action, service = c.execute("select incident_id,action,service from actions where id=%s", (aid,)).fetchone()
@@ -114,6 +135,7 @@ def run_action(aid):
     finish(aid)
 
 
+@guarded
 def finish(aid):
     """Verify an executed action and record the outcome. Also used to resume an action a restart interrupted."""
     with db() as c:
