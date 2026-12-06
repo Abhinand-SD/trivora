@@ -35,7 +35,7 @@ flowchart LR
 | Component | Role | Notes |
 |---|---|---|
 | gateway, orders, payments | The monitored app. Chain gateway to orders to payments to Postgres. | One image (`trivoora-app`), role set by `SERVICE`. Tag `v1` is good, `bad` fails every request. |
-| Prometheus | Latency histograms and error counters | 5 s scrape. cAdvisor is deployed too, but its container labels were unusable here, so CPU and memory come from the Docker API. |
+| Prometheus | Latency histograms and error counters | 5 s scrape. CPU and memory come from the Docker API, because cAdvisor's container labels were unusable here. |
 | ops-brain | The loop | `detect.py`, `main.py` (collect, correlate), `agent.py` (AI), `remediate.py` (actions, safeguards, verify), `common.py` |
 | Postgres | System of record | Tables: `incidents`, `alerts`, `diagnoses`, `actions`, `audit_log` |
 | Dashboard | Operator UI | Proxies `/api/*` to the ops brain, polls every 3 s |

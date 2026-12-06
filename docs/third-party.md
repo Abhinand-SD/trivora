@@ -7,7 +7,6 @@ Licences are as commonly published by each project; check them before redistribu
 | Docker Engine and Compose | Run and manage everything; the executor drives it | Apache-2.0 |
 | Docker SDK for Python (`docker`) | Restart, recreate and isolate containers; container stats | Apache-2.0 |
 | Prometheus | Metrics storage and queries | Apache-2.0 |
-| cAdvisor | Container metrics (deployed; CPU and memory come from the Docker API instead) | Apache-2.0 |
 | PostgreSQL 16 | Incident, action and audit storage; the demo app's database | PostgreSQL Licence |
 | FastAPI, Uvicorn | Target app and ops brain web servers | MIT, BSD-3 |
 | httpx | HTTP client | BSD-3 |

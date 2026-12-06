@@ -7,13 +7,12 @@ Measured on the demo machine with the full stack idle, traffic generator on:
 | Container | Memory |
 |---|---|
 | prometheus | 217 MiB |
-| cadvisor | 191 MiB |
 | ops-brain | 71 MiB |
 | orders, gateway, payments | 40, 24, 17 MiB |
 | dashboard, postgres, traffic | 25, 18, 5 MiB |
-| **Total** | **about 610 MiB** |
+| **Total** | **about 420 MiB** |
 
-CPU is a few percent; cAdvisor is the busiest at roughly 8%. Images take about 3 GB on disk and the Postgres data after 49 incidents and 544 audit entries was 8 MB. A 2 vCPU, 4 GB, 30 GB VM has comfortable headroom, and the extra memory is mostly for building images.
+CPU is a few percent. Images take about 3 GB on disk and the Postgres data after 49 incidents and 544 audit entries was 8 MB. A 2 vCPU, 4 GB, 30 GB VM has comfortable headroom, and the extra memory is mostly for building images.
 
 **Daily cost = VM hourly price x 24 + LLM usage.** I have not put a price on either, because prices differ by provider and change. The VM cost is flat. The LLM cost is **per incident, not per hour**: an investigation is one short conversation (a few tool-calling rounds, then the final plan), and nothing is spent while the system is healthy. I have not measured tokens per incident. Incident counts on a real system would decide this line, so measure it with real traffic before quoting a number.
 

@@ -1,5 +1,5 @@
 """One small app image run as gateway, orders or payments (SERVICE env). Chain: gateway -> orders -> payments -> postgres."""
-import asyncio, os, sys, threading, time
+import asyncio, os, threading, time
 import httpx
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest

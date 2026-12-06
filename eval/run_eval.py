@@ -54,7 +54,7 @@ def one_run(name):
     prev = latest_id()
     t0 = time.time()
     subprocess.run([sys.executable, "injector/inject.py", *args], capture_output=True)
-    iid, approved_at, wait_s, d = None, {}, 0.0, None
+    iid, approved_at, d = None, {}, None
     while time.time() - t0 < TIMEOUT:
         time.sleep(2)
         if iid is None:
@@ -70,9 +70,6 @@ def one_run(name):
             break
     r = {"scenario": name, "incident": iid, "detected": iid is not None, "outcome": d and d["outcome"]}
     if d:
-        tl = {t["event"]: ts(t["at"]) for t in d["timeline"]}  # first occurrence wins below
-        for t in reversed(d["timeline"]):
-            tl[t["event"]] = ts(t["at"])
         r["t_detect"] = ts(d["started_at"]) - t0
         ok = [ts(t["at"]) for t in d["timeline"] if t["event"] == "verified_ok"]
         r["t_recover"] = ok[0] - t0 if ok else None
