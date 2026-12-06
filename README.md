@@ -60,6 +60,7 @@ Use `./reset.sh` rather than `docker compose down/up` after an automatic rollbac
 ## Known limits
 
 - Detector baselines are in memory. After an ops brain restart there is about a 60 s window in which a new fault is not detected. Incident state is not lost (see [`docs/architecture.md`](docs/architecture.md)).
+- A detector learns whatever it sees. If the ops brain starts while a service is already failing, or the host disk fills and metrics stop arriving, the failing state can become its baseline and the next fault goes unnoticed for a few minutes. Restart the ops brain once everything is healthy and wait about 90 s. This happened during testing.
 - Only `orders` was used as the fault target in the evaluation, and there are three fault types. 30/30 on a small demo app does not show how it copes with messier real failures.
 - `scale_replicas` from the original plan is not implemented.
 - Single ops brain instance, single host.

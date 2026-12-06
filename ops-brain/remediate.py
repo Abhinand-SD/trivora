@@ -58,9 +58,13 @@ def verify():
     time.sleep(VERIFY_WAIT)
     for _ in range(VERIFY_SAMPLES):
         try:
-            bad = {k: v for k, v in sample().items() if k[1] in SLO and v > SLO[k[1]]}
+            smp = sample()
         except Exception as e:
             return False, f"sampling failed: {e!r}"
+        missing = [f"{s}.{m}" for s in SERVICES for m in ("latency_p95", "cpu_pct") if (s, m) not in smp]
+        if missing:  # a stopped service reports nothing; absence must never count as healthy
+            return False, f"no data for {missing}"
+        bad = {k: v for k, v in smp.items() if k[1] in SLO and v > SLO[k[1]]}
         if bad:
             return False, f"SLO breached: {bad}"
         time.sleep(5)
@@ -158,17 +162,18 @@ def plan(iid: int, p: Plan):
     return {"ok": True}
 
 
-def _pending(aid):
+def _claim(aid, new_status):
+    """Move an action out of pending_approval in a single UPDATE. Only one caller can win."""
     with db() as c:
-        row = c.execute("select incident_id,status from actions where id=%s", (aid,)).fetchone()
-    if not row or row[1] != "pending_approval":
+        row = c.execute("update actions set status=%s where id=%s and status='pending_approval' returning incident_id", (new_status, aid)).fetchone()
+    if not row:
         raise HTTPException(409, "action is not awaiting approval")
     return row[0]
 
 
 @router.post("/actions/{aid}/approve")
 def approve(aid: int):
-    iid = _pending(aid)
+    iid = _claim(aid, "running")
     audit(iid, "human", "approved", f"#{aid}")
     threading.Thread(target=run_action, args=(aid,), daemon=True).start()
     return {"ok": True}
@@ -176,8 +181,7 @@ def approve(aid: int):
 
 @router.post("/actions/{aid}/reject")
 def reject(aid: int):
-    iid = _pending(aid)
-    set_action(aid, "rejected")
+    iid = _claim(aid, "rejected")
     audit(iid, "human", "rejected", f"#{aid}")
     advance(iid)
     return {"ok": True}

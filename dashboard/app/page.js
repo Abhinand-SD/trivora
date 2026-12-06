@@ -52,7 +52,8 @@ export default function Page() {
     } catch { setErr(true); }
   }
   useEffect(() => { refresh(); const t = setInterval(refresh, 3000); return () => clearInterval(t); }, [sel]);
-  const act = async (id, verb) => { await j(`actions/${id}/${verb}`, { method: "POST" }); refresh(); };
+  const [busy, setBusy] = useState(null);
+  const act = async (id, verb) => { setBusy(id); try { await j(`actions/${id}/${verb}`, { method: "POST" }); await refresh(); } finally { setBusy(null); } };
 
   const names = ["gateway", "orders", "payments"];
   const levels = names.map(n => health(status[n] || {}));
@@ -76,8 +77,8 @@ export default function Page() {
       {pending.map(a => <div className="row" key={a.id}>
         <div><strong>{ACTION[a.action] || a.action} on {a.service}</strong> <span className="muted">needs your approval ({a.risk} risk)</span></div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn" onClick={() => act(a.id, "approve")}>Approve</button>
-          <button className="btn ghost" onClick={() => act(a.id, "reject")}>Reject</button></div>
+          <button className="btn" disabled={busy === a.id} onClick={() => act(a.id, "approve")}>Approve</button>
+          <button className="btn ghost" disabled={busy === a.id} onClick={() => act(a.id, "reject")}>Reject</button></div>
       </div>)}
     </section>}
 

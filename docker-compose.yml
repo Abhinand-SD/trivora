@@ -1,3 +1,4 @@
+name: trivoora  # fixed project name: the ops brain, reset.sh and the harness look containers up as trivoora-<service>-1
 # Image tag is VERSION (v1 good, bad = broken) so "roll back to previous image" has a target.
 x-svc: &svc
   restart: unless-stopped
