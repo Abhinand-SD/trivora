@@ -63,13 +63,14 @@ def run_agent(iid):
 
 
 def loop():
+    global latest
     init_db()
     resume_interrupted()
     while True:
         t0 = time.time()
         try:
             snap = sample()
-            latest.clear(); latest.update(snap)  # swap after sampling so /status never reads an empty dict
+            latest = snap  # one reference swap: /status never sees a half-updated or changing dict
             for (svc, metric), v in snap.items():
                 d = detectors.setdefault((svc, metric), Ewma(*CFG[metric]))
                 z = d.update(v)
@@ -104,7 +105,7 @@ def status():
     out = {s: {"image": None} for s in SERVICES}
     for c in svc_containers():
         out[c.labels["com.docker.compose.service"]]["image"] = c.attrs["Config"]["Image"]
-    for (s, m), v in latest.items():
+    for (s, m), v in latest.copy().items():
         out[s][m] = v
     return out
 

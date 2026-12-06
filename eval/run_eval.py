@@ -13,6 +13,7 @@ SCENARIOS = {
     "bad_deploy": (["baddeploy", "orders"],     ("bad", "deploy", "image", "release", "version", "tag"), "rollback_image"),
 }
 TIMEOUT = 240
+QUIET_TIMEOUT = 600  # s to wait for the previous incident to close before giving up
 
 
 def api(path, post=False):
@@ -30,10 +31,13 @@ def latest_id():
 
 def wait_quiet():
     """Previous incident must be closed (60 s without alerts) so the next fault gets its own incident and diagnosis."""
+    end = time.time() + QUIET_TIMEOUT
     while True:
         d = api("/incidents")
         if not d or d[0]["status"] != "open":
             break
+        if time.time() > end:
+            sys.exit(f"incident {d[0]['id']} is still open after {QUIET_TIMEOUT}s; fix the stack (./reset.sh) and rerun")
         time.sleep(3)
     time.sleep(15)
 
