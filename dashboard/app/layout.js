@@ -1,4 +1,8 @@
+import { Schibsted_Grotesk } from "next/font/google";
+import "./globals.css";
+
+const font = Schibsted_Grotesk({ subsets: ["latin"], display: "swap" });
 export const metadata = { title: "Trivora" };
 export default function Root({ children }) {
-  return <html lang="en"><body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#0f1419", color: "#e6e8ea" }}>{children}</body></html>;
+  return <html lang="en"><body className={font.className}>{children}</body></html>;
 }

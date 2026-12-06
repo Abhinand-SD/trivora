@@ -13,6 +13,7 @@ app = FastAPI()
 LAT = Histogram("http_request_seconds", "request latency", ["service"])
 ERR = Counter("http_errors_total", "5xx responses", ["service"])
 state = {"latency_ms": 0, "leak": []}
+ERR.labels(SERVICE)  # expose error_total=0 from boot; a series that first appears mid-incident would become the detector's baseline
 
 
 def burn(seconds):  # CPU hog: busy loop on a thread so the event loop stays alive
