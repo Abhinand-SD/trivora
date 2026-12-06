@@ -2,7 +2,7 @@
 import threading, time
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
-from common import SERVICES, audit, db, dk, sample, svc_containers
+from common import SERVICES, audit, db, dk, sample
 
 
 
@@ -21,7 +21,8 @@ VERIFY_WAIT, VERIFY_SAMPLES = 25, 3  # metric windows are 15 s, so wait before j
 
 
 def container(service):
-    return next(c for c in svc_containers() if c.labels["com.docker.compose.service"] == service)
+    """all=True: a stopped service must still be found, so restart_container can bring it back."""
+    return next(c for c in dk.containers.list(all=True) if c.labels.get("com.docker.compose.service") == service)
 
 
 def _network(c):

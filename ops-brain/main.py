@@ -1,10 +1,11 @@
 import threading, time
 from fastapi import FastAPI
-from common import SERVICES, db, init_db, sample
+from common import SERVICES, db, init_db, sample, svc_containers
 from detect import Ewma
 from remediate import resume_interrupted, router
 
-AI_TRIES = 3
+AI_TRIES, MISS_AFTER = 3, 3  # AI attempts; samples a service may be down before it counts as an outage
+down = {}  # service -> consecutive samples with no running container
 INTERVAL, WINDOW, SETTLE = 5, 60, 10  # sample period; alert join window; s of alerts before the AI is called
 app = FastAPI()
 app.include_router(router)
@@ -22,6 +23,17 @@ def record(svc, metric, value, z):
         iid = row[0] if row else c.execute("insert into incidents default values returning id").fetchone()[0]
         c.execute("update incidents set last_alert_at=now() where id=%s", (iid,))
         c.execute("insert into alerts(incident_id,service,metric,value,zscore) values(%s,%s,%s,%s,%s)", (iid, svc, metric, value, z))
+
+
+def check_running():
+    """Metrics of a stopped container just vanish, so a dead service never trips the z-score. Alert on the container itself."""
+    up = {c.labels["com.docker.compose.service"] for c in svc_containers()}
+    for svc in SERVICES:
+        down[svc] = 0 if svc in up else down.get(svc, 0) + 1
+        n = down[svc]
+        if n >= MISS_AFTER and (n - MISS_AFTER) % 6 == 0:  # repeat every 30 s so the incident stays open while it is down
+            print(f"ALERT {svc} not running for {n} samples", flush=True)
+            record(svc, "not_running", n, 0.0)
 
 
 def dispatch_agent():
@@ -64,6 +76,7 @@ def loop():
                 if z is not None:
                     print(f"ALERT {svc} {metric}={v:.3f} z={z:.1f}", flush=True)
                     record(svc, metric, v, z)
+            check_running()
             with db() as c:  # close incidents that went quiet
                 c.execute("update incidents set status='closed', closed_at=now() where status='open' and last_alert_at < now() - make_interval(secs => %s)", (WINDOW,))
             dispatch_agent()

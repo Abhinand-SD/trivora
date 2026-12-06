@@ -4,7 +4,7 @@ x-svc: &svc
   restart: unless-stopped
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment: {POSTGRES_PASSWORD: trivora, POSTGRES_DB: trivora}
     volumes: [pgdata:/var/lib/postgresql/data]
   payments:
@@ -24,7 +24,7 @@ services:
     environment: {SERVICE: gateway, UPSTREAM: "http://orders:8000"}
     ports: ["127.0.0.1:8000:8000"]
   traffic:  # steady baseline load so latency/error metrics always have data
-    image: busybox
+    image: busybox:1.37@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
     command: sh -c 'while true; do wget -q -O- http://gateway:8000/work >/dev/null 2>&1; sleep 0.2; done'
     depends_on: [gateway]
   ops-brain:
@@ -40,11 +40,11 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [ops-brain]
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["127.0.0.1:9090:9090"]
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    image: gcr.io/cadvisor/cadvisor:latest@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
     volumes: ["/:/rootfs:ro", "/var/run:/var/run:ro", "/sys:/sys:ro", "/var/lib/docker/:/var/lib/docker:ro"]
     ports: ["127.0.0.1:8080:8080"]
 volumes: {pgdata: {}}

@@ -3,7 +3,7 @@ import remediate
 from fastapi import HTTPException
 from common import db, init_db
 
-REAL_RUN_ACTION = remediate.run_action  # other tests stub the module attribute
+REAL_RUN_ACTION, REAL_VERIFY = remediate.run_action, remediate.verify  # other tests stub these module attributes
 
 
 def test_verify_fails_when_a_service_has_no_data():
@@ -128,6 +128,82 @@ def test_agent_is_retried():
             c.execute("delete from incidents where id=%s", (iid,))
 
 
+def _incident_with_action(action, service, risk):
+    init_db()
+    with db() as c:
+        iid = c.execute("insert into incidents default values returning id").fetchone()[0]
+        aid = c.execute("insert into actions(incident_id,pos,action,service,risk,status) values(%s,0,%s,%s,%s,'planned') returning id", (iid, action, service, risk)).fetchone()[0]
+    return iid, aid
+
+
+def _cleanup(iid):
+    with db() as c:
+        for t in ("audit_log", "actions", "diagnoses"):
+            c.execute(f"delete from {t} where incident_id=%s", (iid,))
+        c.execute("delete from incidents where id=%s", (iid,))
+
+
+def test_plan_outside_allow_list_is_rejected():
+    init_db()
+    with db() as c:
+        iid = c.execute("insert into incidents default values returning id").fetchone()[0]
+    try:
+        for bad in ({"action": "delete_database", "service": "orders"}, {"action": "restart_container", "service": "postgres"}):
+            try:
+                remediate.submit_plan(iid, "x", [], [{"action": "restart_container", "service": "orders"}, bad])
+                raise AssertionError(f"must reject {bad}")
+            except ValueError:
+                pass
+        with db() as c:
+            assert c.execute("select count(*) from actions where incident_id=%s", (iid,)).fetchone()[0] == 0  # nothing partly saved
+    finally:
+        _cleanup(iid)
+
+
+def test_only_low_risk_runs_without_a_human():
+    import time
+    started = []
+    remediate.run_action = lambda aid: started.append(aid)
+    for action, risk, auto in (("restart_container", "low", True), ("rollback_image", "medium", False), ("isolate_service", "high", False)):
+        iid, aid = _incident_with_action(action, "orders", risk)
+        try:
+            remediate.advance(iid)
+            time.sleep(0.3)
+            with db() as c:
+                st = c.execute("select status from actions where id=%s", (aid,)).fetchone()[0]
+            assert (aid in started) == auto, (action, started)
+            assert st == ("planned" if auto else "pending_approval"), (action, st)
+        finally:
+            _cleanup(iid)
+
+
+def test_verify_fails_on_slo_breach():
+    remediate.time.sleep = lambda s: None
+    full = {(s, m): 0.01 for s in remediate.SERVICES for m in ("latency_p95", "cpu_pct", "error_rate")}
+    for key, val in ((("orders", "latency_p95"), 0.5), (("gateway", "error_rate"), 0.5), (("payments", "cpu_pct"), 95)):
+        remediate.sample = lambda key=key, val=val: {**full, key: val}
+        ok, msg = REAL_VERIFY()
+        assert not ok and "SLO breached" in msg, (key, ok, msg)
+
+
+def test_stopped_service_raises_an_alert():
+    import main
+    seen = []
+    main.record = lambda svc, metric, v, z: seen.append((svc, metric))
+    class C:
+        def __init__(self, s): self.labels = {"com.docker.compose.service": s}
+    main.svc_containers = lambda: [C("orders"), C("payments")]  # gateway is down
+    main.down.clear()
+    for _ in range(2):
+        main.check_running()
+    assert seen == [], seen  # a quick restart is not an outage
+    main.check_running()
+    assert seen == [("gateway", "not_running")], seen
+    main.svc_containers = lambda: [C("orders"), C("payments"), C("gateway")]
+    main.check_running()
+    assert main.down["gateway"] == 0
+
+
 if __name__ == "__main__":
     test_verify_fails_when_a_service_has_no_data()
     test_double_approve_runs_once()
@@ -136,4 +212,8 @@ if __name__ == "__main__":
     test_recreate_checks_image_first()
     test_crashed_action_is_recorded()
     test_agent_is_retried()
+    test_plan_outside_allow_list_is_rejected()
+    test_only_low_risk_runs_without_a_human()
+    test_verify_fails_on_slo_breach()
+    test_stopped_service_raises_an_alert()
     print("remediate checks ok")

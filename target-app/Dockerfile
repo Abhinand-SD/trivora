@@ -1,5 +1,6 @@
 FROM python:3.12-slim
-RUN pip install --no-cache-dir fastapi uvicorn httpx prometheus-client "psycopg[binary]"
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
 ARG VERSION=v1
 ENV VERSION=$VERSION
 COPY app.py /app/app.py

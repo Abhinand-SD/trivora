@@ -1,0 +1,7 @@
+fastapi==0.165.2
+uvicorn==0.55.0
+httpx==0.29.0
+docker==7.2.0
+psycopg[binary]==3.3.9
+google-genai==3.7.0
+pydantic==2.14.4
