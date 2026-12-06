@@ -2,7 +2,7 @@ import threading, time
 from fastapi import FastAPI
 from common import SERVICES, db, init_db, sample
 from detect import Ewma
-from remediate import router
+from remediate import resume_interrupted, router
 
 INTERVAL, WINDOW, SETTLE = 5, 60, 10  # sample period; alert join window; s of alerts before the AI is called
 app = FastAPI()
@@ -45,6 +45,7 @@ def run_agent(iid):
 
 def loop():
     init_db()
+    resume_interrupted()
     while True:
         t0 = time.time()
         try:

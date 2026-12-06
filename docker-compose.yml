@@ -10,18 +10,18 @@ services:
     <<: *svc
     image: trivoora-app:${PAYMENTS_TAG:-v1}
     environment: {SERVICE: payments, DATABASE_URL: "postgresql://postgres:trivora@postgres/trivora"}
-    ports: ["8002:8000"]
+    ports: ["127.0.0.1:8002:8000"]
     depends_on: [postgres]
   orders:
     <<: *svc
     image: trivoora-app:${ORDERS_TAG:-v1}
     environment: {SERVICE: orders, UPSTREAM: "http://payments:8000"}
-    ports: ["8001:8000"]
+    ports: ["127.0.0.1:8001:8000"]
   gateway:
     <<: *svc
     image: trivoora-app:${GATEWAY_TAG:-v1}
     environment: {SERVICE: gateway, UPSTREAM: "http://orders:8000"}
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
   traffic:  # steady baseline load so latency/error metrics always have data
     image: busybox
     command: sh -c 'while true; do wget -q -O- http://gateway:8000/work >/dev/null 2>&1; sleep 0.2; done'
@@ -31,14 +31,19 @@ services:
     restart: unless-stopped
     environment: {GEMINI_API_KEY: "${GEMINI_API_KEY:-}"}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
-    ports: ["9000:9000"]
+    ports: ["127.0.0.1:9000:9000"]
     depends_on: [postgres, prometheus]
+  dashboard:
+    build: {context: ./dashboard, args: {OPS_URL: "http://ops-brain:9000"}}
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [ops-brain]
   prometheus:
     image: prom/prometheus:latest
     volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     volumes: ["/:/rootfs:ro", "/var/run:/var/run:ro", "/sys:/sys:ro", "/var/lib/docker/:/var/lib/docker:ro"]
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
 volumes: {pgdata: {}}

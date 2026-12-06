@@ -99,6 +99,13 @@ def run_action(aid):
         set_action(aid, "failed", f"execution error: {e!r}")
         audit(iid, "system", "failed", f"#{aid} {e!r}")
         return advance(iid)
+    finish(aid)
+
+
+def finish(aid):
+    """Verify an executed action and record the outcome. Also used to resume an action a restart interrupted."""
+    with db() as c:
+        iid, action, service = c.execute("select incident_id,action,service from actions where id=%s", (aid,)).fetchone()
     ok, msg = verify()
     set_action(aid, "succeeded" if ok else "failed", msg)
     audit(iid, "system", "verified_ok" if ok else "verify_failed", f"#{aid} {msg}")
@@ -110,6 +117,16 @@ def run_action(aid):
             undo(action, service)
             audit(iid, "system", "rolled_back", f"#{aid} {action} {service}")
         advance(iid)
+
+
+def resume_interrupted():
+    """After an ops-brain restart, actions left 'running' are re-verified rather than forgotten.
+    shortcut: if the restart hit before the action executed, verify fails and the plan moves to its next action; the lost one is not retried."""
+    with db() as c:
+        rows = c.execute("select id,incident_id from actions where status='running'").fetchall()
+    for aid, iid in rows:
+        audit(iid, "system", "resumed", f"#{aid} was running when ops-brain restarted; re-verifying")
+        threading.Thread(target=finish, args=(aid,), daemon=True).start()
 
 
 def submit_plan(iid, root_cause, evidence, actions, actor="ai"):
