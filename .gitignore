@@ -1,0 +1,7 @@
+.env
+node_modules/
+.next/
+__pycache__/
+*.pyc
+eval/run.log
+eval/run_first_attempt.log
