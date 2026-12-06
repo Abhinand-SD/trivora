@@ -17,7 +17,7 @@ CFG = {"latency_p95": (0.02, 0.15), "error_rate": (0.02, 0.1), "cpu_pct": (5, 60
 def record(svc, metric, value, z):
     """Correlate: join the open incident if its last alert is within WINDOW s, else open a new one."""
     with db() as c:
-        row = c.execute("select id from incidents where status='open' and last_alert_at > now() - make_interval(secs => %s)", (WINDOW,)).fetchone()
+        row = c.execute("select id from incidents where status='open' and outcome is null and last_alert_at > now() - make_interval(secs => %s)", (WINDOW,)).fetchone()
         iid = row[0] if row else c.execute("insert into incidents default values returning id").fetchone()[0]
         c.execute("update incidents set last_alert_at=now() where id=%s", (iid,))
         c.execute("insert into alerts(incident_id,service,metric,value,zscore) values(%s,%s,%s,%s,%s)", (iid, svc, metric, value, z))

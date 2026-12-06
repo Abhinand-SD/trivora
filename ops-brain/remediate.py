@@ -1,8 +1,16 @@
 """Fixed action list, risk-gated execution, verification against an SLO, audit trail. The AI can only name entries of ACTIONS."""
 import threading, time
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from common import SERVICES, audit, db, dk, sample, svc_containers
+
+
+
+def require_ops_header(x_ops: str = Header(None)):
+    """A custom header forces a CORS preflight, so a web page on another site cannot POST here from the operator's browser."""
+    if x_ops != "1":
+        raise HTTPException(403, "missing X-Ops header")
+
 
 router = APIRouter()
 # scale is deliberately absent (needs gateway load-balancing); rollback_image goes back to the known-good tag.
@@ -116,6 +124,7 @@ def finish(aid):
     if ok:
         with db() as c:
             c.execute("update incidents set outcome='resolved' where id=%s", (iid,))
+            c.execute("update actions set status='expired' where incident_id=%s and status in ('planned','pending_approval')", (iid,))
     else:
         if action == "isolate_service":
             undo(action, service)
@@ -153,7 +162,7 @@ class Plan(BaseModel):
     actions: list[dict]
 
 
-@router.post("/incidents/{iid}/plan")
+@router.post("/incidents/{iid}/plan", dependencies=[Depends(require_ops_header)])
 def plan(iid: int, p: Plan):
     try:
         submit_plan(iid, p.root_cause, p.evidence, p.actions, actor="operator")
@@ -163,15 +172,16 @@ def plan(iid: int, p: Plan):
 
 
 def _claim(aid, new_status):
-    """Move an action out of pending_approval in a single UPDATE. Only one caller can win."""
+    """Move an action out of pending_approval in a single UPDATE. Only one caller can win, and not once the incident is resolved."""
     with db() as c:
-        row = c.execute("update actions set status=%s where id=%s and status='pending_approval' returning incident_id", (new_status, aid)).fetchone()
+        row = c.execute("""update actions set status=%s where id=%s and status='pending_approval'
+            and incident_id in (select id from incidents where outcome is null) returning incident_id""", (new_status, aid)).fetchone()
     if not row:
         raise HTTPException(409, "action is not awaiting approval")
     return row[0]
 
 
-@router.post("/actions/{aid}/approve")
+@router.post("/actions/{aid}/approve", dependencies=[Depends(require_ops_header)])
 def approve(aid: int):
     iid = _claim(aid, "running")
     audit(iid, "human", "approved", f"#{aid}")
@@ -179,7 +189,7 @@ def approve(aid: int):
     return {"ok": True}
 
 
-@router.post("/actions/{aid}/reject")
+@router.post("/actions/{aid}/reject", dependencies=[Depends(require_ops_header)])
 def reject(aid: int):
     iid = _claim(aid, "rejected")
     audit(iid, "human", "rejected", f"#{aid}")
@@ -187,7 +197,7 @@ def reject(aid: int):
     return {"ok": True}
 
 
-@router.post("/actions/{aid}/undo")
+@router.post("/actions/{aid}/undo", dependencies=[Depends(require_ops_header)])
 def undo_action(aid: int):
     with db() as c:
         row = c.execute("select incident_id,action,service from actions where id=%s", (aid,)).fetchone()

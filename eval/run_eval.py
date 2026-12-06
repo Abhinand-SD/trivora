@@ -16,7 +16,7 @@ TIMEOUT = 240
 
 
 def api(path, post=False):
-    return json.load(urllib.request.urlopen(urllib.request.Request(OPS + path, method="POST" if post else "GET"), timeout=10))
+    return json.load(urllib.request.urlopen(urllib.request.Request(OPS + path, method="POST" if post else "GET", headers={"X-Ops": "1"}), timeout=10))
 
 
 def ts(s):

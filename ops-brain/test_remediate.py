@@ -42,7 +42,35 @@ def test_double_approve_runs_once():
             c.execute("delete from incidents where id=%s", (iid,))
 
 
+def test_resolved_incident_refuses_approval():
+    init_db()
+    with db() as c:
+        iid = c.execute("insert into incidents(outcome) values('resolved') returning id").fetchone()[0]
+        aid = c.execute("insert into actions(incident_id,pos,action,service,risk,status) values(%s,0,'isolate_service','orders','high','pending_approval') returning id", (iid,)).fetchone()[0]
+    try:
+        remediate.approve(aid)
+        raise AssertionError("approval on a resolved incident must be refused")
+    except HTTPException as e:
+        assert e.status_code == 409
+    finally:
+        with db() as c:
+            c.execute("delete from actions where incident_id=%s", (iid,))
+            c.execute("delete from audit_log where incident_id=%s", (iid,))
+            c.execute("delete from incidents where id=%s", (iid,))
+
+
+def test_post_needs_ops_header():
+    try:
+        remediate.require_ops_header(None)
+        raise AssertionError("must refuse without header")
+    except HTTPException as e:
+        assert e.status_code == 403
+    remediate.require_ops_header("1")
+
+
 if __name__ == "__main__":
     test_verify_fails_when_a_service_has_no_data()
     test_double_approve_runs_once()
+    test_resolved_incident_refuses_approval()
+    test_post_needs_ops_header()
     print("remediate checks ok")

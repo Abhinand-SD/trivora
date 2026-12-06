@@ -53,7 +53,7 @@ export default function Page() {
   }
   useEffect(() => { refresh(); const t = setInterval(refresh, 3000); return () => clearInterval(t); }, [sel]);
   const [busy, setBusy] = useState(null);
-  const act = async (id, verb) => { setBusy(id); try { await j(`actions/${id}/${verb}`, { method: "POST" }); await refresh(); } finally { setBusy(null); } };
+  const act = async (id, verb) => { setBusy(id); try { await j(`actions/${id}/${verb}`, { method: "POST", headers: { "X-Ops": "1" } }); await refresh(); } finally { setBusy(null); } };
 
   const names = ["gateway", "orders", "payments"];
   const levels = names.map(n => health(status[n] || {}));
